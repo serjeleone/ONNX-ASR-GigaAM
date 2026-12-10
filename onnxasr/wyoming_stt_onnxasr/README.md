@@ -1,41 +1,11 @@
-# Wyoming STT сервер для Home Assistant на базе [OnnxAsr](https://github.com/istupakov/onnx-asr)
-### Нацелен на русскоговорящую аудиторию, из всего многообразия моделей интересны только некоторые
+# Wyoming GigaAM
 
-```
-# В простом случае достаточно установить зависимости, скачать каталог с сервером и запустить его
-# Детали смотрите в репозитории OnnxAsr
-pip install onnx-asr[cpu,hub] wyoming
+Python 3.11+, Git, CPU. Install with `python -m pip install -r requirements.txt` in a virtual environment.
 
-# Пример для win с кастомным портом и облегченной версией модели (int8)
-python -m wyoming_onnxasr --model gigaam-v2-ctc --uri 'tcp://0.0.0.0:10305' --quantization int8
-
-# Если установлен onnxruntime-gpu, то используйте --device cuda
-```
-В linux, как водится, все операции выполняйте в виртуальной среде. Или воспользуйтесь скриптами
-```
-git clone https://github.com/mitrokun/wyoming_stt_onnxasr.git
-cd wyoming_stt_onnxasr
-script/setup
-# script/run запустит сервер с параметрами из примера выше, но с полной моделью, используйте ключи для конфигурации
+```sh
+python -m wyoming_onnxasr --model gigaam-v4-e2e-rnnt --uri tcp://0.0.0.0:10305
 ```
 
-### Доступные модели:
-```
-gigaam-v2-ctc
-gigaam-v2-rnnt
-gigaam-v3-ctc                 # теперь это база, int8 - 220 мб, full - 865мб
-gigaam-v3-rnnt
-gigaam-v3-e2e-ctc             # e2e модели с пунктуацией
-gigaam-v3-e2e-rnnt
-nemo-fastconformer-ru-ctc
-nemo-fastconformer-ru-rnnt
-nemo-canary-1b-v2
-nemo-parakeet-ctc-0.6b        # eng / int8 - 620мб
-nemo-parakeet-rnnt-0.6b       # eng
-nemo-parakeet-tdt-0.6b-v2     # eng
-nemo-parakeet-tdt-0.6b-v3     # may work inconsistently, as automatic language detection is used for each request
-whisper-base                  # комплектные варианты шёпота не интересны, так как есть faster-whisper
-alphacep/vosk-model-ru        # int8 - 70мб, full - 260мб, ещё быстрее но WER хуже
-alphacep/vosk-model-small-ru  # 25мб/90мб, в аддоне HA исользуется v0.22, здесь v0.52
-```
+The other supported model is gigaam-v3-e2e-rnnt. Add `--quantization int8` or `--debug` as needed.
 
+Based on [mitrokun/wyoming_stt_onnxasr](https://github.com/mitrokun/wyoming_stt_onnxasr).

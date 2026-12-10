@@ -1,209 +1,92 @@
-#!/usr/bin/env python3
+"""Wyoming server entry point for GigaAM."""
 import argparse
 import asyncio
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
-from pathlib import Path
+from importlib.metadata import version
 
 import onnx_asr
+import onnxruntime
 from wyoming.info import AsrModel, AsrProgram, Attribution, Info
 from wyoming.server import AsyncServer
 
 from . import __version__
 from .handler import OnnxAsrEventHandler
-from .model_files import prepare_fp32_model_dir
 
 _LOGGER = logging.getLogger(__name__)
 
-WHISPER_LANGUAGES = [
-    "bg", "ca", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "he",
-    "hi", "hr", "hu", "id", "is", "it", "ja", "ko", "lt", "lv", "my", "nl",
-    "no", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "sw", "ta", "th", "tr",
-    "uk", "ur", "vi", "zh" 
-]
-
-MODELS_RU = [
-    "t-tech/t-one",
-    "gigaam-v2-ctc",
-    "gigaam-v2-rnnt",
-    "gigaam-v3-ctc",
-    "gigaam-v3-rnnt",
-    "gigaam-v3-e2e-ctc",
-    "gigaam-v3-e2e-rnnt",
-    "nemo-fastconformer-ru-ctc",
-    "nemo-fastconformer-ru-rnnt",
-    "alphacep/vosk-model-ru",
-    "alphacep/vosk-model-small-ru",
-]
-
-MODELS_EN = [
-    "nemo-parakeet-ctc-0.6b",
-    "nemo-parakeet-rnnt-0.6b",
-    "nemo-parakeet-tdt-0.6b-v2",
-]
-
-MODELS_WHISPER = [
-    "whisper-base",
-    "onnx-community/whisper-tiny",
-    "onnx-community/whisper-base",
-    "onnx-community/whisper-small",
-    "onnx-community/whisper-large-v3-turbo",
-]
-
-# Языки для Canary и Parakeet v3
-MULTILINGUAL_LANGUAGES = [
-    "bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu",
-    "it", "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk"
-]
-
-MODELS_SPECIAL = {
-    "nemo-parakeet-tdt-0.6b-v3": MULTILINGUAL_LANGUAGES,
-    "nemo-canary-1b-v2": MULTILINGUAL_LANGUAGES,
-    "gigaam-multilingual-ctc": [
-        "ru", "en", "kk", "ky", "uz"
-    ],
-    "gigaam-multilingual-large-ctc": [
-        "ru", "en", "kk", "ky", "uz"
-    ],
+MODELS = {
+    "gigaam-v3-e2e-rnnt": (["ru"], "istupakov/gigaam-v3-onnx"),
+    "gigaam-v4-e2e-rnnt": (["ru", "en"], "istupakov/gigaam-v4-onnx"),
 }
 
-DEFAULT_LANGUAGES = ["ru", "en"]
-MODEL_LANGUAGES = {}
 
-for model in MODELS_RU:
-    MODEL_LANGUAGES[model] = ["ru"]
+def parse_args():
+    parser = argparse.ArgumentParser(description="GigaAM Wyoming ASR")
+    parser.add_argument("--model", choices=MODELS, required=True)
+    parser.add_argument("--quantization", choices=["int8", "fp32"], default="fp32")
+    parser.add_argument("--uri", required=True)
+    parser.add_argument("--device", choices=["cpu"], default="cpu")
+    parser.add_argument("--debug", action="store_true")
+    parser.add_argument("--log-format", default="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    parser.add_argument("--version", action="version", version=__version__)
+    return parser.parse_args()
 
-for model in MODELS_EN:
-    MODEL_LANGUAGES[model] = ["en"]
 
-for model in MODELS_WHISPER:
-    MODEL_LANGUAGES[model] = WHISPER_LANGUAGES
-
-MODEL_LANGUAGES.update(MODELS_SPECIAL)
-
-SUPPORTED_MODELS = sorted(list(MODEL_LANGUAGES.keys()))
-
-async def main() -> None:
-    """Main entry point."""
-    parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--model",
-        required=True,
-        help=f"Name of the model to load from HuggingFace (e.g., gigaam-v2-ctc). Supported models: {', '.join(SUPPORTED_MODELS)}",
-    )
-    parser.add_argument(
-        "--quantization",
-        choices=["int8", "fp16", "fp32"],
-        default=None,
-        help="Model quantization to use (if available). Default is fp32.",
-    )
-    parser.add_argument("--uri", required=True, help="unix:// or tcp://")
-    parser.add_argument(
-        "--device",
-        default="cpu",
-        help="Device to use for inference ('cpu' or 'cuda'). Requires correct onnxruntime installation.",
-    )
-    parser.add_argument("--debug", action="store_true", help="Log DEBUG messages")
-    parser.add_argument(
-        "--log-format", default=logging.BASIC_FORMAT, help="Format for log messages"
-    )
-    parser.add_argument(
-        "--version",
-        action="version",
-        version=__version__,
-        help="Print version and exit",
-    )
-    args = parser.parse_args()
-
+async def main():
+    args = parse_args()
     logging.basicConfig(
         level=logging.DEBUG if args.debug else logging.INFO, format=args.log_format
     )
-    _LOGGER.debug(args)
+    if not args.debug:
+        for name in ("httpx", "httpcore", "huggingface_hub", "urllib3"):
+            logging.getLogger(name).setLevel(logging.WARNING)
 
-    onnx_asr_version = "0.9.0"
-
-    supported_languages = MODEL_LANGUAGES.get(args.model, DEFAULT_LANGUAGES)
-
-    wyoming_info = Info(
-        asr=[
-            AsrProgram(
-                name="onnx-asr",
-                description="Speech-to-text with ONNX Runtime",
-                attribution=Attribution(
-                    name="istupakov",
-                    url="https://github.com/istupakov/onnx-asr",
-                ),
-                installed=True,
-                version=onnx_asr_version,
-                models=[
-                    AsrModel(
-                        name=args.model,
-                        description=f"ONNX model: {args.model}",
-                        attribution=Attribution(
-                            name="HuggingFace Community",
-                            url=f"https://huggingface.co/istupakov/{args.model}",
-                        ),
-                        installed=True,
-                        languages=supported_languages,
-                        version=args.quantization or "fp32",
-                    )
-                ],
-            )
-        ],
-    )
-
-    _LOGGER.info(
-        f"Loading model '{args.model}' (quantization: {args.quantization or 'fp32'}) on device '{args.device}'"
-    )
-
-    providers = []
-    if args.device == "cuda":
-        providers.append("CUDAExecutionProvider")
-    providers.append("CPUExecutionProvider")
-
-    model_path = None
-
-    if (
-        args.model == "gigaam-multilingual-large-ctc"
-        and args.quantization is None
-    ):
-        model_path = prepare_fp32_model_dir(
-            Path("/share/onnxasr/models/gigaam-multilingual-large-ctc")
-        )
+    languages, repo_id = MODELS[args.model]
+    asr_version = version("onnx-asr")
+    _LOGGER.info("ONNX ASR (GigaAM) %s | onnx-asr %s | onnxruntime %s | Wyoming %s",
+                 __version__, asr_version, onnxruntime.__version__, version("wyoming"))
+    _LOGGER.info("Loading model: %s | precision: %s | provider: CPUExecutionProvider",
+                 args.model, args.quantization.upper())
+    if "CPUExecutionProvider" not in onnxruntime.get_available_providers():
+        raise RuntimeError("CPUExecutionProvider is not available")
 
     model = onnx_asr.load_model(
         args.model,
-        path=model_path,
-        quantization=args.quantization,
-        providers=providers,
+        quantization="int8" if args.quantization == "int8" else None,
+        providers=["CPUExecutionProvider"],
     )
-    _LOGGER.info(f"Model '{args.model}' loaded successfully.")
-
+    _LOGGER.info("Model loaded successfully: %s", args.model)
+    info = Info(asr=[AsrProgram(
+        name="onnx-asr-gigaam",
+        description="Local GigaAM speech recognition (ONNX Runtime)",
+        attribution=Attribution(name="istupakov", url="https://github.com/istupakov/onnx-asr"),
+        installed=True,
+        version=asr_version,
+        supports_transcript_streaming=False,
+        models=[AsrModel(
+            name=args.model,
+            description=f"{args.model} ({args.quantization.upper()})",
+            attribution=Attribution(name="ONNX export", url=f"https://huggingface.co/{repo_id}"),
+            installed=True,
+            languages=languages,
+            version=args.quantization,
+        )],
+    )])
     server = AsyncServer.from_uri(args.uri)
-    _LOGGER.info("Ready")
-    model_lock = asyncio.Lock()
-    await server.run(
-        partial(
-            OnnxAsrEventHandler,
-            wyoming_info,
-            args,
-            model,
-            model_lock,
-        )
-    )
+    # A single dedicated worker guarantees serialized inference, even on cancellation.
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="gigaam") as executor:
+        _LOGGER.info("Starting Wyoming server: %s", args.uri)
+        await server.run(partial(OnnxAsrEventHandler, info, model, executor))
 
 
-def run() -> None:
-    asyncio.run(main())
+def run():
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        _LOGGER.info("Stopped")
 
 
 if __name__ == "__main__":
-    try:
-        run()
-    except KeyboardInterrupt:
-        import os
-        import sys
-        _LOGGER.info("Interrupted by user, forcing exit...")
-        sys.stderr.flush()
-        sys.stdout.flush()
-        os._exit(0)
+    run()

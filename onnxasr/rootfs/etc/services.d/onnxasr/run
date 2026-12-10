@@ -1,36 +1,19 @@
 #!/bin/bash
+set -euo pipefail
 
-CACHE_DIR="/share/onnxasr"
-export HOME="${CACHE_DIR}"
-mkdir -p "${CACHE_DIR}"
+export HOME=/share/onnxasr
+export HF_HOME="$HOME/.cache/huggingface"
+export PYTHONPATH=/app
+mkdir -p "$HF_HOME"
 
-export PYTHONPATH=/app:$PYTHONPATH
+options=/data/options.json
+MODEL=$(jq -er '.model | select(type == "string")' "$options")
+INT8=$(jq -r '.int8_quantization // false' "$options")
+DEVICE=$(jq -er '.device | select(type == "string")' "$options")
+PORT=$(jq -er '.port | select(type == "number" and . >= 1 and . <= 65535 and . == floor)' "$options")
+DEBUG=$(jq -r '.debug // false' "$options")
 
-echo "[INFO] Starting ONNX ASR server..."
-
-MODEL=$(jq -r '.model' /data/options.json)
-INT8_QUANTIZATION=$(jq -r '.int8_quantization' /data/options.json)
-DEVICE=$(jq -r '.device' /data/options.json)
-PORT=$(jq -r '.port' /data/options.json)
-DEBUG=$(jq -r '.debug' /data/options.json)
-
-ARGS=(
-    --model "${MODEL}"
-    --uri "tcp://0.0.0.0:${PORT}"
-    --device "${DEVICE}"
-)
-
-if [ "${INT8_QUANTIZATION}" = "true" ]; then
-    ARGS+=(--quantization int8)
-    echo "[INFO] Using int8 quantization."
-else
-    echo "[INFO] Running without specific quantization (using model default)."
-fi
-
-if [ "${DEBUG}" = "true" ]; then
-    ARGS+=(--debug)
-fi
-
-echo "[INFO] Running with model: ${MODEL}, port: ${PORT}, device: ${DEVICE}, debug: ${DEBUG}"
-
+ARGS=(--model "$MODEL" --device "$DEVICE" --uri "tcp://0.0.0.0:$PORT")
+if [[ "$INT8" == true ]]; then ARGS+=(--quantization int8); fi
+if [[ "$DEBUG" == true ]]; then ARGS+=(--debug); fi
 exec python3 -m wyoming_onnxasr "${ARGS[@]}"

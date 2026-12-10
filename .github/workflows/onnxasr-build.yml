@@ -1,0 +1,21 @@
+name: ONNX ASR build
+on:
+  push:
+    paths:
+      - 'onnxasr/**'
+      - '.github/workflows/onnxasr-build.yml'
+  pull_request:
+    paths:
+      - 'onnxasr/**'
+      - '.github/workflows/onnxasr-build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build add-on and execute handler tests
+        run: docker build --tag onnxasr:test ./onnxasr

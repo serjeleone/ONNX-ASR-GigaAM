@@ -1,21 +1,5 @@
-# Home Assistant Add-on: ONNX ASR
+# ONNX ASR (GigaAM)
 
-![Supports amd64 Architecture][amd64-shield]
+Local Wyoming speech-to-text for Home Assistant. See [documentation](DOCS.md).
 
-Локальный сервер распознавания речи для Home Assistant, использующий [ONNX ASR](https://github.com/istupakov/onnx-asr) и протокол Wyoming.
-
-Этот аддон предназначен для обеспечения быстрой и приватной обработки голосовых команд на русском и других языках.
-
-Оригинальный проект: [wyoming_stt_onnxasr](https://github.com/mitrokun/wyoming_stt_onnxasr).
-
-## Установка
-
-1.  Перейдите в ваш Home Assistant.
-2.  Откройте **Настройки > Дополнения > Магазин дополнений**.
-3.  Нажмите на три точки в правом верхнем углу и выберите **"Репозитории"**.
-4.  Вставьте URL этого репозитория и нажмите **"Добавить"**.
-5.  Найдите аддон "ONNX ASR" в магазине и нажмите **"Установить"**.
-
-Подробную инструкцию по настройке смотрите на вкладке "Документация" после установки аддона.
-
-[amd64-shield]: https://img.shields.io/badge/amd64-yes-green.svg
+Based on [mitrokun/voice-addons](https://github.com/mitrokun/voice-addons) and [onnx-asr](https://github.com/istupakov/onnx-asr).
