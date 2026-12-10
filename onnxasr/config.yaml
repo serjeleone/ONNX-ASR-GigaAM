@@ -1,5 +1,5 @@
 name: ONNX ASR (GigaAM)
-version: "0.2.0"
+version: "0.2.1"
 slug: onnxasr
 description: Local GigaAM v3/v4 E2E RNNT speech recognition via Wyoming
 url: "https://github.com/serjeleone/ONNX-ASR-GigaAM"

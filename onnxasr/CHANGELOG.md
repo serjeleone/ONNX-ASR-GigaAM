@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- Suppress routine HTTP INFO logs from httpx2/httpcore2 outside debug mode; keep warnings and transcripts.
+- Migrate the service from legacy services.d to the native s6-overlay v3 longrun layout, preserving configuration and model cache.
+- Add a CI container startup and Wyoming protocol smoke test with a mock model (no weight downloads).
+
 ## 0.2.0
 
 - GigaAM v3/v4 E2E RNNT, FP32/CPU by default.

@@ -16,4 +16,4 @@ COPY wyoming_stt_onnxasr /app
 RUN python3 -m unittest discover -s /app/tests -p test_handler.py -v
 
 COPY rootfs /
-RUN chmod +x /etc/services.d/onnxasr/run
+RUN chmod +x /etc/s6-overlay/s6-rc.d/onnxasr/run

@@ -40,7 +40,7 @@ async def main():
         level=logging.DEBUG if args.debug else logging.INFO, format=args.log_format
     )
     if not args.debug:
-        for name in ("httpx", "httpcore", "huggingface_hub", "urllib3"):
+        for name in ("httpx", "httpx2", "httpcore", "httpcore2", "huggingface_hub", "urllib3"):
             logging.getLogger(name).setLevel(logging.WARNING)
 
     languages, repo_id = MODELS[args.model]

@@ -19,3 +19,52 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build add-on and execute handler tests
         run: docker build --tag onnxasr:test ./onnxasr
+      - name: Smoke-test native S6 startup and logging (mock model)
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          cleanup() {
+            docker logs onnxasr-smoke 2>&1 || true
+            docker rm -f onnxasr-smoke >/dev/null 2>&1 || true
+            rm -rf "$tmp"
+          }
+          trap cleanup EXIT
+          mkdir -p "$tmp/data"
+          cat > "$tmp/data/options.json" <<'JSON'
+          {"model":"gigaam-v4-e2e-rnnt","int8_quantization":false,"device":"cpu","port":10305,"debug":false}
+          JSON
+          cat > "$tmp/onnx_asr.py" <<'PY'
+          import logging
+
+          class Model:
+              def recognize(self, samples, sample_rate):
+                  return "Smoke test."
+
+          def load_model(*args, **kwargs):
+              logging.getLogger("httpx2").info("SMOKE_HTTP_INFO")
+              logging.getLogger("httpcore2").info("SMOKE_CORE_INFO")
+              logging.getLogger("httpx2").warning("SMOKE_HTTP_WARNING")
+              return Model()
+          PY
+          docker run -d --name onnxasr-smoke \
+            --mount "type=bind,source=$tmp/data,target=/data,readonly" \
+            --mount "type=bind,source=$tmp/onnx_asr.py,target=/app/onnx_asr.py,readonly" \
+            onnxasr:test
+          ready=false
+          for i in $(seq 1 60); do
+            if docker exec onnxasr-smoke python3 -c 'import json,socket; s=socket.create_connection(("127.0.0.1",10305),timeout=2); s.sendall(b"{\"type\":\"describe\"}\n"); assert json.loads(s.makefile("rb").readline())["type"]=="info"' >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+          docker logs onnxasr-smoke > "$tmp/log" 2>&1
+          grep -F 'SMOKE_HTTP_WARNING' "$tmp/log"
+          grep -F 'Model loaded successfully: gigaam-v4-e2e-rnnt' "$tmp/log"
+          if grep -E 'SMOKE_HTTP_INFO|SMOKE_CORE_INFO|s6-rc-compile: warning: source /etc/s6-overlay/s6-rc.d is empty|copying legacy longrun onnxasr' "$tmp/log"; then
+            echo "Unexpected legacy startup or HTTP INFO log" >&2
+            exit 1
+          fi
+          docker stop -t 10 onnxasr-smoke
