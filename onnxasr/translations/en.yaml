@@ -1,25 +1,18 @@
 configuration:
   model:
     name: Model
-    description: >-
-      Select the model for speech recognition. Models differ in size, speed,
-      and accuracy.
+    description: GigaAM v3 or v4 E2E RNNT.
   int8_quantization:
     name: INT8 Quantization
-    description: >-
-      Enables a lightweight version of the model. It runs faster but may have 
-      slightly lower accuracy.
+    description: Reduces model size and may reduce accuracy. Off uses FP32.
   device:
     name: Device
-    description: >-
-      The processing device for inference. 'cpu' is the standard option. 'cuda'
-      uses onnxruntime-gpu for acceleration, which requires a compatible NVIDIA GPU
-      and drivers on the host system. The add-on will fall back to 'cpu' if CUDA
-      is unavailable.
+    description: CPU is the supported inference device.
+  port:
+    name: Port
+    description: Internal Wyoming port (default 10305).
   debug:
     name: Debug Logging
-    description: >-
-      Enables verbose logging in the add-on's log. This is useful for
-      diagnosing problems.
+    description: Verbose diagnostics. Transcripts are logged even with debug off.
 network:
-  10305/tcp: Wyoming protocol for ONNX ASR
+  10305/tcp: Wyoming protocol

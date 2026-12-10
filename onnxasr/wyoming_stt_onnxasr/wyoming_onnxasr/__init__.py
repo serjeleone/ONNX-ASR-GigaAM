@@ -1,5 +1,2 @@
-"""Wyoming ONNX"""
-
-__version__ = "0.1.0" 
-
-__all__ = ["__version__"]
+"""Wyoming GigaAM ASR server."""
+__version__ = "0.2.0"
